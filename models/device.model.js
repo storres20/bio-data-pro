@@ -33,7 +33,7 @@ const deviceSchema = new mongoose.Schema({
     calibration: {
         type: new mongoose.Schema({
             scope: { type: String, enum: ['node', 'temp-out'], required: true },
-            nextCalibrationDate: String,
+            nextCalibrationDate: { type: String, required: true },
             sensorUsername: { type: String, required: true },
         }, { _id: false }),
         default: null,

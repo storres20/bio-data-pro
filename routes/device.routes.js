@@ -21,17 +21,15 @@ router.put(certificatePath, authenticate, requireWebAdmin,
         if (!['node', 'temp-out'].includes(scope) || typeof sensorUsername !== 'string' || !sensorUsername) {
             return res.status(400).json({ message: 'Selecciona el alcance y verifica el sensor asignado.' });
         }
-        if (nextCalibrationDate !== undefined) {
-            const date = new Date(typeof nextCalibrationDate === 'string' ? nextCalibrationDate : NaN);
-            if (!/^\d{4}-\d{2}-\d{2}$/.test(nextCalibrationDate) || !Number.isFinite(date.getTime())
-                || date.toISOString().slice(0, 10) !== nextCalibrationDate) {
-                return res.status(400).json({ message: 'Ingresa una fecha de próxima calibración válida.' });
-            }
+        const date = new Date(typeof nextCalibrationDate === 'string' ? nextCalibrationDate : NaN);
+        if (typeof nextCalibrationDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(nextCalibrationDate)
+            || !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== nextCalibrationDate) {
+            return res.status(400).json({ message: 'Ingresa una fecha de próxima calibración válida.' });
         }
         if (!Buffer.isBuffer(req.body) || req.body.subarray(0, 5).toString('latin1') !== '%PDF-') {
             return res.status(400).json({ message: 'Selecciona un certificado en formato PDF.' });
         }
-        const calibration = { scope, sensorUsername, nextCalibrationDate: nextCalibrationDate ?? null };
+        const calibration = { scope, sensorUsername, nextCalibrationDate };
         const result = await Device.updateOne({ _id: req.params.id, archived_at: null, assigned_sensor_username: sensorUsername },
             { $set: { calibration, calibrationCertificate: req.body } }, { runValidators: true });
         if (!result.matchedCount) {
