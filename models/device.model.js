@@ -30,6 +30,15 @@ const deviceSchema = new mongoose.Schema({
     archived_at: { type: Date, default: null },
     pendingRecordWrites: { type: Number, default: 0 },
     archiveVersion: { type: Number, default: 0 },
+    calibration: {
+        type: new mongoose.Schema({
+            scope: { type: String, enum: ['node', 'temp-out'], required: true },
+            nextCalibrationDate: String,
+            sensorUsername: { type: String, required: true },
+        }, { _id: false }),
+        default: null,
+    },
+    calibrationCertificate: { type: Buffer, select: false },
     assigned_sensor_username: {
         type: String, // o el ID del ESP si prefieres
         default: null,

@@ -12,6 +12,46 @@ const recordModels = [require('../models/fourh-data.model'), require('../models/
 const fields = ['name', 'brand', 'model', 'serie'];
 const invalidId = id => !mongoose.isObjectIdOrHexString(id);
 const populateLocation = query => query.populate('hospital_id area_id', 'name');
+const certificatePath = '/:id/calibration-certificate';
+
+router.put(certificatePath, authenticate, requireWebAdmin,
+    express.raw({ type: 'application/pdf', limit: '3mb', inflate: false }), async (req, res) => {
+        if (invalidId(req.params.id)) return res.status(404).json({ message: 'Equipo no encontrado.' });
+        const { scope, sensorUsername, nextCalibrationDate } = req.query;
+        if (!['node', 'temp-out'].includes(scope) || typeof sensorUsername !== 'string' || !sensorUsername) {
+            return res.status(400).json({ message: 'Selecciona el alcance y verifica el sensor asignado.' });
+        }
+        if (nextCalibrationDate !== undefined) {
+            const date = new Date(typeof nextCalibrationDate === 'string' ? nextCalibrationDate : NaN);
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(nextCalibrationDate) || !Number.isFinite(date.getTime())
+                || date.toISOString().slice(0, 10) !== nextCalibrationDate) {
+                return res.status(400).json({ message: 'Ingresa una fecha de próxima calibración válida.' });
+            }
+        }
+        if (!Buffer.isBuffer(req.body) || req.body.subarray(0, 5).toString('latin1') !== '%PDF-') {
+            return res.status(400).json({ message: 'Selecciona un certificado en formato PDF.' });
+        }
+        const calibration = { scope, sensorUsername, nextCalibrationDate: nextCalibrationDate ?? null };
+        const result = await Device.updateOne({ _id: req.params.id, archived_at: null, assigned_sensor_username: sensorUsername },
+            { $set: { calibration, calibrationCertificate: req.body } }, { runValidators: true });
+        if (!result.matchedCount) {
+            return res.status(409).json({ message: 'El equipo ya no está activo o cambió de sensor. Actualiza la lista.' });
+        }
+        res.json(calibration);
+    });
+
+router.get(certificatePath, authenticate, requireWebAdmin, async (req, res) => {
+    if (invalidId(req.params.id)) return res.status(404).json({ message: 'Certificado no encontrado.' });
+    const device = await Device.findById(req.params.id).select('calibrationCertificate').select('+calibrationCertificate');
+    if (!device?.calibrationCertificate) return res.status(404).json({ message: 'Certificado no encontrado.' });
+    const disposition = req.query.download === '1' ? 'attachment' : 'inline';
+    res.set({
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `${disposition}; filename="certificado-calibracion.pdf"`,
+        'X-Content-Type-Options': 'nosniff',
+    });
+    res.send(device.calibrationCertificate);
+});
 
 async function deviceDetails(body, hospitalId, session) {
     if (invalidId(hospitalId) || invalidId(body.area_id)) return null;
